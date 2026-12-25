@@ -10,63 +10,52 @@ import org.springframework.transaction.annotation.Transactional;
 import devPilot.backend.entity.User;
 import devPilot.backend.repository.UserRepository;
 
+import lombok.RequiredArgsConstructor;
+
 @Service
+@RequiredArgsConstructor
 public class UserService {
     public final UserRepository userRepository;
-    public final TextEncryptor tokenEncryptor ;
+    public final TextEncryptor tokenEncryptor;
+    
+   @Transactional
+    public User upsertFromGitHub(Map<String, Object> attributes, String accessToken, String scopes) {
+        Long githubId = toLong(attributes.get("id"));
+        String login = String.valueOf(attributes.get("login"));
+        String name = attributes.get("name") != null
+                ? String.valueOf(attributes.get("name"))
+                : login;
+        String avatarUrl = attributes.get("avatar_url") != null
+                ? String.valueOf(attributes.get("avatar_url"))
+                : null;
 
-    public UserService(UserRepository userRepository, TextEncryptor tokenEncryptor) {
-        this.userRepository = userRepository;
-        this.tokenEncryptor = tokenEncryptor;
+        String encryptedToken = tokenEncryptor.encrypt(accessToken);
+
+        User user = userRepository.findByGithubId(githubId).orElseGet(User::new);
+        user.setGithubId(githubId);
+        user.setGithubUsername(login);
+        user.setDisplayName(name);
+        user.setAvatarUrl(avatarUrl);
+        user.setAccessToken(encryptedToken);
+        user.setTokenScopes(scopes);
+        return userRepository.save(user);
     }
-
-    @Transactional
-public User upsertFromGitHub(Map<String, Object> attributes, String accessToken, String scopes) {
-
-    Long githubId = toLong(attributes.get("id"));
-        Object loginAttribute = attributes.get("login");
-        String login = loginAttribute != null ? String.valueOf(loginAttribute) : null;
-
-        Object nameAttribute = attributes.get("name");
-        String name = nameAttribute != null && !String.valueOf(nameAttribute).isBlank()
-            ? String.valueOf(nameAttribute)
-            : login;
-
-    String avatarUrl = attributes.get("avatar_url") != null
-            ? String.valueOf(attributes.get("avatar_url"))
-            : null;
-
-    User user = userRepository.findByGithubId(githubId).orElseGet(User::new);
-
-    user.setDisplayName(name);
-    user.setAvatarUrl(avatarUrl);
-    user.setAccessToken(encryptAccessToken(accessToken));
-    user.setTokenScopes(scopes);
-
-    return userRepository.save(user);
-}
-
-
     @Transactional(readOnly = true)
-    public User requiredById(UUID id){
+    public User requiredById(UUID id) {
         return userRepository.findById(id).orElseThrow(() -> new IllegalArgumentException("User not found"));
     }
 
-    public String decryptAccessToken(User user){
+    public String decryptAccessToken(User user) {
         return tokenEncryptor.decrypt(user.getAccessToken());
     }
 
-    private String encryptAccessToken(String accessToken) {
-        return tokenEncryptor.encrypt(accessToken);
-    }
-
-    private static Long toLong(Object value){
-        if(value instanceof Number number) {
+    private static Long toLong(Object value) {
+        if (value instanceof Number number) {
             return number.longValue();
-        
         }
         return Long.parseLong(String.valueOf(value));
     }
-}
-    
 
+   
+
+}

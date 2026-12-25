@@ -16,7 +16,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-
 @Entity
 @Getter
 @Setter
@@ -24,42 +23,37 @@ import lombok.Setter;
 @AllArgsConstructor
 @Table(name = "users")
 @Builder
-
 public class User {
+
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
-    private UUID id ;
+    private UUID id;
 
-    @Column(name = "github_id", nullable = false, unique = true)
+    @Column(name = "github_id", unique = true, nullable = false)
     private Long githubId;
 
     @Column(name = "github_username", nullable = false, length = 100)
     private String githubUsername;
 
-   @Column(name = "display_name", nullable = false, length = 200) 
+    @Column(name = "display_name", nullable = false, length = 200)
     private String displayName;
-   
-    @Column(name = "avatar_url", nullable = false, length = 500)
+
+    @Column(name = "avatar_url", length = 500)
     private String avatarUrl;
-    
+
     @Column(name = "access_token", nullable = false, columnDefinition = "TEXT")
     private String accessToken;
 
-    @Column(name = "token_scope" , length =500)
+    @Column(name = "token_scopes", length = 500)
     private String tokenScopes;
 
-    @Column(name = "created_at", nullable = false , updatable = false)
+    @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
-    
-   @PrePersist
+
+    @PrePersist
     void onCreate() {
         if (createdAt == null) {
             createdAt = Instant.now();
         }
-    // Constructors
-    }
-
-    public UUID getId() {
-        throw new UnsupportedOperationException("Not supported yet.");
     }
 }
