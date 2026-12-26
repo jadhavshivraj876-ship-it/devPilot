@@ -70,7 +70,13 @@ export class ApiError extends Error {
 }
 
 export function getApiBaseUrl() {
-  return process.env.NEXT_PUBLIC_API_BASE_URL || "http://localhost:8080";
+  const configured = process.env.NEXT_PUBLIC_API_BASE_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/+$/, "");
+  }
+  // Production defaults to same-origin (/api, /oauth2) so it works behind the
+  // Vercel rewrite proxy without cross-site cookies. Local dev keeps the direct API.
+  return process.env.NODE_ENV === "development" ? "http://localhost:8080" : "";
 }
 
 export function getGithubLoginUrl() {

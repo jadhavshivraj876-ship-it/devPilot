@@ -3,7 +3,8 @@
 Connect GitHub, index any repository, and chat with it using RAG
 (Postgres + pgvector + Google Gemini free tier).
 
-See [README.Docker.md](README.Docker.md) for setup and Docker instructions.
+See [README.Docker.md](README.Docker.md) for local Docker setup and
+[DEPLOYMENT.md](DEPLOYMENT.md) for free deployment with Vercel, Render, and Neon.
 
 ## Quick start
 
