@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM eclipse-temurin:23-jdk-jammy AS build
+FROM eclipse-temurin:23-jdk AS build
 WORKDIR /build
 
 COPY .mvn .mvn
@@ -11,7 +11,7 @@ COPY src src
 RUN ./mvnw -B package -DskipTests \
     && cp target/backend-0.0.1-SNAPSHOT.jar target/app.jar
 
-FROM eclipse-temurin:23-jre-jammy
+FROM eclipse-temurin:23-jre
 RUN groupadd --system app && useradd --system --gid app --no-create-home appuser
 USER appuser
 WORKDIR /app
