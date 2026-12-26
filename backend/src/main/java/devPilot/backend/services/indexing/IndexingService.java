@@ -11,6 +11,8 @@ import org.springframework.ai.document.Document;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.ai.vectorstore.filter.FilterExpressionBuilder;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 
 import devPilot.backend.entity.IndexStatus;
@@ -19,6 +21,7 @@ import devPilot.backend.exceptions.BadRequestException;
 import devPilot.backend.exceptions.NotFoundException;
 import devPilot.backend.repository.RepositoryRepository;
 import devPilot.backend.services.UserService;
+import devPilot.backend.services.ai.GeminiRetry;
 import devPilot.backend.services.ai.RagSettings;
 import devPilot.backend.services.github.GitHubRateLimiter;
 import devPilot.backend.services.github.GithubApiClient;
@@ -40,9 +43,26 @@ public class IndexingService {
     private final CodeChunker codeChunker;
     private final GitHubRateLimiter rateLimiter;
     private final VectorStore vectorStore;
+    private final GeminiRetry geminiRetry;
 
     @Value("${app.indexing.max-file-bytes:102400}")
     private long maxFileBytes;
+
+    @EventListener(ApplicationReadyEvent.class)
+    @Transactional
+    public void markInterruptedIndexingAsFailed() {
+        List<Repository> interrupted = repositoryRepository.findByIndexStatus(IndexStatus.INDEXING);
+        if (interrupted.isEmpty()) {
+            return;
+        }
+        for (Repository repo : interrupted) {
+            repo.setIndexStatus(IndexStatus.FAILED);
+            repo.setErrorMessage("Indexing was interrupted by a server restart. Click Retry indexing.");
+            repo.setUpdatedAt(Instant.now());
+        }
+        repositoryRepository.saveAll(interrupted);
+        log.warn("Marked {} interrupted indexing job(s) as FAILED so they can be retried", interrupted.size());
+    }
 
     public Repository startIndexing(UUID repoId, UUID userId) {
         Repository repo = repositoryRepository.findByIdAndUserId(repoId, userId)
@@ -95,13 +115,12 @@ public class IndexingService {
                         token, repo.getOwner(), repo.getName(), path);
                 List<Document> chunks = codeChunker.chunkFile(repoId.toString(), path, content);
                 batch.addAll(chunks);
-                totalChunks += chunks.size();
-                if (batch.size() >= VECTOR_BATCH_SIZE) {
-                    vectorStore.add(batch);
-                    batch.clear();
-                }
             } catch (Exception ex) {
                 log.warn("Skipping file {} in {}: {}", path, repo.getFullName(), ex.getMessage());
+            }
+
+            if (batch.size() >= VECTOR_BATCH_SIZE) {
+                totalChunks += flushBatch(batch, repo.getFullName());
             }
 
             processed++;
@@ -112,10 +131,21 @@ public class IndexingService {
         }
 
         if (!batch.isEmpty()) {
-            vectorStore.add(batch);
+            totalChunks += flushBatch(batch, repo.getFullName());
+            updateProgress(repoId, filePaths.size(), processed, totalChunks, IndexStatus.INDEXING, null);
         }
 
         markReady(repoId, filePaths.size(), processed, totalChunks, repo.getFullName());
+    }
+
+    private int flushBatch(List<Document> batch, String fullName) {
+        List<Document> documents = List.copyOf(batch);
+        geminiRetry.execute("Embed " + documents.size() + " code chunks for " + fullName, () -> {
+            vectorStore.add(documents);
+            return documents.size();
+        });
+        batch.clear();
+        return documents.size();
     }
 
 

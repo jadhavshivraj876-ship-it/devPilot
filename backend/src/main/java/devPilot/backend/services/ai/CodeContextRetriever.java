@@ -17,7 +17,8 @@ public class CodeContextRetriever {
     private static final String NO_MATCHES = "(no matching code chunks found)";
 
     private final VectorStore vectorStore;
-    private final CitationMapper citationMapper; 
+    private final CitationMapper citationMapper;
+    private final GeminiRetry geminiRetry;
 
      public RetrievedContext retrieve(UUID repositoryId, String question) {
         var filter = new FilterExpressionBuilder()
@@ -30,7 +31,8 @@ public class CodeContextRetriever {
                 .filterExpression(filter)
                 .build();
 
-        var documents = vectorStore.similaritySearch(search);
+        var documents = geminiRetry.execute(
+                "Retrieve code context for chat", 2, () -> vectorStore.similaritySearch(search));
 
         var citations = documents.stream()
                 .map(citationMapper::fromDocument)

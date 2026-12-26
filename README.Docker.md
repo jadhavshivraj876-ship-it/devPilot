@@ -20,7 +20,8 @@ containers, network, and database volume for you.
 All three values below are required. The backend refuses to start if
 `GEMINI_API_KEY`, `GITHUB_CLIENT_ID`, or `GITHUB_CLIENT_SECRET` is empty.
 
-Chat uses `gemini-2.5-flash`. Embeddings use `gemini-embedding-001` at 768 dimensions so they fit a pgvector HNSW index.
+Chat uses `gemini-3.5-flash-lite`. Embeddings use `gemini-embedding-001` at 768 dimensions so they fit a pgvector HNSW index.
+Free-tier Gemini rate-limit (429) responses are retried automatically with backoff; indexing and chat show the real error if retries are exhausted. If the backend restarts during indexing, interrupted jobs are marked failed so you can click **Retry indexing**.
 
 ## 2. GitHub OAuth
 

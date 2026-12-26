@@ -70,23 +70,50 @@ export async function streamChatMessage(
       const data = dataLines.join("\n");
       if (!data) continue;
 
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(data);
+      } catch {
+        parsed = data;
+      }
+
+      if (event === "error") {
+        throw new Error(extractErrorMessage(parsed));
+      }
+
       try {
         if (event === "token") {
-          handlers.onToken?.(JSON.parse(data) as string);
+          handlers.onToken?.(parsed as string);
         } else if (event === "user_message") {
-          handlers.onUserMessage?.(JSON.parse(data) as ChatMessage);
+          handlers.onUserMessage?.(parsed as ChatMessage);
         } else if (event === "assistant_message") {
-          handlers.onAssistantMessage?.(JSON.parse(data) as ChatMessage);
+          handlers.onAssistantMessage?.(parsed as ChatMessage);
         } else if (event === "done") {
           handlers.onDone?.();
         }
       } catch (err) {
-        handlers.onError?.(
-          err instanceof Error ? err : new Error("Failed to parse SSE event")
-        );
+        const error =
+          err instanceof Error ? err : new Error("Failed to parse SSE event");
+        handlers.onError?.(error);
+        throw error;
       }
     }
   }
 
   handlers.onDone?.();
+}
+
+function extractErrorMessage(value: unknown): string {
+  if (typeof value === "string" && value.trim()) {
+    return value;
+  }
+  if (
+    value &&
+    typeof value === "object" &&
+    "message" in value &&
+    typeof (value as { message?: unknown }).message === "string"
+  ) {
+    return (value as { message: string }).message;
+  }
+  return "Chat request failed";
 }

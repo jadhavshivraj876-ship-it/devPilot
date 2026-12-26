@@ -1,6 +1,7 @@
 package devPilot.backend.services.ai;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.ai.chat.client.ChatClient;
@@ -51,16 +52,12 @@ public class ChatStreamHandler {
                     .user(userPrompt)
                     .stream()
                     .content()
-                    .doOnNext(token -> appendToken(emitter, fullReply, token))
-                    .doOnError(err -> {
-                        log.error("Chat stream error", err);
-                        emitter.completeWithError(err);
-                    })
-                    .doOnComplete(() -> completeStream(
-                            emitter, sessionId, fullReply, citations))
-                    .subscribe();
+                    .subscribe(
+                            token -> appendToken(emitter, fullReply, token),
+                            err -> failStream(emitter, err),
+                            () -> completeStream(emitter, sessionId, fullReply, citations));
         } catch (Exception ex) {
-            emitter.completeWithError(ex);
+            failStream(emitter, ex);
         }
 
         return emitter;
@@ -96,7 +93,20 @@ public class ChatStreamHandler {
             emitter.send(SseEmitter.event().name("done").data("[DONE]"));
             emitter.complete();
         } catch (Exception ex) {
-            emitter.completeWithError(ex);
+            failStream(emitter, ex);
+        }
+    }
+
+    private void failStream(SseEmitter emitter, Throwable error) {
+        log.error("Chat stream error", error);
+        try {
+            emitter.send(SseEmitter.event()
+                    .name("error")
+                    .data(Map.of("message", GeminiRetry.userMessage(error)), MediaType.APPLICATION_JSON));
+            emitter.complete();
+        } catch (Exception sendFailure) {
+            log.debug("Could not send SSE error event: {}", sendFailure.getMessage());
+            emitter.complete();
         }
     }
 
